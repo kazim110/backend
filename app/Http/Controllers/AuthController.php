@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Models\Role;
 
 class AuthController extends Controller
 {
@@ -20,6 +21,7 @@ class AuthController extends Controller
         ]);
 
         $user = User::create($validated);
+        $user->assignRole(Role::findOrCreate('user', 'web'));
 
         if ($request->hasSession()) {
             Auth::login($user);
@@ -28,7 +30,7 @@ class AuthController extends Controller
 
         return response()->json([
             'message' => 'Account created successfully.',
-            'user' => $user,
+            'user' => $this->userPayload($user),
             'token' => $user->createToken('api-token')->plainTextToken,
             'redirect_url' => url('/login-success'),
         ], 201);
@@ -56,7 +58,7 @@ class AuthController extends Controller
 
         return response()->json([
             'message' => 'Logged in successfully.',
-            'user' => $user,
+            'user' => $this->userPayload($user),
             'token' => $user->createToken('api-token')->plainTextToken,
             'redirect_url' => url('/login-success'),
         ]);
@@ -76,5 +78,18 @@ class AuthController extends Controller
         return response()->json([
             'message' => 'Logged out successfully.',
         ]);
+    }
+
+    private function userPayload(User $user): array
+    {
+        $user->load('roles', 'permissions');
+
+        return [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'roles' => $user->getRoleNames()->values(),
+            'permissions' => $user->getAllPermissions()->pluck('name')->values(),
+        ];
     }
 }
